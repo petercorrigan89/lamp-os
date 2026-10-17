@@ -51,9 +51,14 @@ std::string stageApSsid(const wisp::WispConfig& config) {
   return std::string("wisp-") + name.c_str();
 }
 
-// GPIO 1 (D1). The C6's BOOT strap is GPIO 9, which is not on the header, so
-// download mode works whatever the strip is wired to.
-constexpr uint8_t  kTestStripPin        = 1;
+// GPIO 1 (D1) on the XIAO C6. The C6's BOOT strap is GPIO 9, which is not on
+// the header, so download mode works whatever the strip is wired to. A classic
+// ESP32 build moves it with WISP_RING_PIN: there GPIO 1 is UART0 TX, the serial
+// console itself.
+#ifndef WISP_RING_PIN
+#define WISP_RING_PIN 1
+#endif
+constexpr uint8_t  kTestStripPin        = WISP_RING_PIN;
 // Sized to kMaxRingPixels so the internal buffer covers any configured count;
 // applyLedConfig() sets the real format + length after config is loaded.
 Adafruit_NeoPixel testStrip(wisp::kMaxRingPixels, kTestStripPin,
