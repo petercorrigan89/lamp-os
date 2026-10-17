@@ -57,6 +57,17 @@ The softAP for pre-mesh lamps is 192.168.4.0/24 (the core's default). A venue LA
 
 IP forwarding is on in the prebuilt framework (`CONFIG_LWIP_IP_FORWARD=y`), so the wisp plainly routes between the softAP and Ethernet, with no NAT. A softAP lamp's packet addressed off its subnet goes out the cable, and replies cannot find their way back unless the venue router has a route to 192.168.4.0/24. This is the same exposure the STA join already had. Turning it off takes a `custom_sdkconfig` entry, at the cost of a full IDF rebuild; the wisp does not do that.
 
+## Classic ESP32 build
+
+`pio run -e esp32_classic` builds the same wisp for a classic ESP32 (an ESP32-WROOM-32 dev board, the chip the lamps use). Nothing changes in behaviour; only the pins move:
+
+- The console and the OSC/SLIP feed arrive on UART0 through the board's USB-serial chip (CP210x, CH340) instead of native USB-CDC. 115200 baud matters here, unlike on the C6.
+- The status ring is on GPIO 13 (`WISP_RING_PIN`), because GPIO 1 is UART0 TX, the console itself.
+- The W5500 is on VSPI: SCK 18, MISO 19, MOSI 23, CS 27, INT 26.
+- There is no external-antenna switch; the WROOM's PCB antenna is used.
+- The bootloader goes at 0x1000 (the C6's is at 0x0). `firmware.factory.bin` in the build folder is the whole image for a USB flash.
+- A sender that opens the port should hold DTR and RTS low: on most dev boards those lines are wired to EN and BOOT, and toggling them resets the board.
+
 ## How the user talks to it
 
 Wisp has no BLE. The app talks to wisp via any nearby lamp acting as a proxy: the lamp surfaces wisp's last-overheard `MSG_WISP_HELLO` on a BLE characteristic, and forwards ops back to wisp over the mesh. WiFi credentials are configured the same way — out of the box, flash wisp once over USB and configure it from the app.
