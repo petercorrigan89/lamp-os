@@ -17,6 +17,9 @@
 //   - Full claim set (up to the wire cap) packs into one broadcast frame,
 //     contested entries included.
 //   - Full claim set packs into one paint frame.
+//   - copyClaimedMacs lists the own-claim set; fed to LampInventory::prune,
+//     a claimed lamp is held past the prune window and through relayed
+//     (unmeasured) hellos.
 
 #include <unity.h>
 
@@ -241,6 +244,59 @@ void test_never_measured_rssi_skips_claim(void) {
   r.recomputeClaims(&lamps, 1, /*nowMs=*/1000);
   TEST_ASSERT_FALSE(r.claims(kLampX));
   TEST_ASSERT_EQUAL_size_t(0, r.claimedCount());
+}
+
+void test_copy_claimed_macs_lists_own_claims(void) {
+  wisp::WispRoster r;
+  r.setSelfMac(kSelfMac);
+  wisp::LampObservation lamps[] = {obs(kLampX, -60), obs(kLampY, -70)};
+  r.recomputeClaims(lamps, 2, /*nowMs=*/1000);
+
+  uint8_t macs[2][6];
+  TEST_ASSERT_EQUAL_size_t(2, r.copyClaimedMacs(macs, 2));
+  TEST_ASSERT_EQUAL_MEMORY(kLampX, macs[0], 6);
+  TEST_ASSERT_EQUAL_MEMORY(kLampY, macs[1], 6);
+  TEST_ASSERT_EQUAL_size_t(1, r.copyClaimedMacs(macs, 1));
+  TEST_ASSERT_EQUAL_size_t(0, r.copyClaimedMacs(macs, 0));
+  TEST_ASSERT_EQUAL_size_t(0, r.copyClaimedMacs(nullptr, 2));
+}
+
+void test_claimed_lamp_held_past_inventory_prune(void) {
+  wisp::LampInventory inv;
+  wisp::WispRoster r;
+  r.setSelfMac(kSelfMac);
+  const uint8_t color[4] = {1, 2, 3, 4};
+  inv.recordHello(kLampX, "x", color, color, 1, /*nowMs=*/1000, -60);
+
+  auto tick = [&](uint32_t nowMs) {
+    wisp::LampObservation o[wisp::WISP_ROSTER_MAX_LAMPS];
+    const size_t n = inv.copyObservations(o, wisp::WISP_ROSTER_MAX_LAMPS);
+    r.recomputeClaims(o, n, nowMs);
+  };
+  tick(1000);
+  TEST_ASSERT_TRUE(r.claims(kLampX));
+
+  // Silent well past the prune window: held, not dropped.
+  uint8_t held[wisp::WISP_ROSTER_MAX_LAMPS][6];
+  size_t nHeld = r.copyClaimedMacs(held, wisp::WISP_ROSTER_MAX_LAMPS);
+  inv.prune(/*nowMs=*/1000 + 600000, /*maxAgeMs=*/240000, held, nHeld);
+  tick(1000 + 600000);
+  TEST_ASSERT_TRUE(r.claims(kLampX));
+
+  // A relayed hello (no RSSI) keeps the measured RSSI and the claim.
+  inv.recordHello(kLampX, "x", color, color, 1, /*nowMs=*/1000 + 610000,
+                  INT8_MIN);
+  tick(1000 + 610000);
+  TEST_ASSERT_TRUE(r.claims(kLampX));
+
+  // An unclaimed lamp (only ever relayed) still ages out as stock.
+  inv.recordHello(kLampY, "y", color, color, 1, /*nowMs=*/1000 + 610000,
+                  INT8_MIN);
+  tick(1000 + 610000);
+  TEST_ASSERT_FALSE(r.claims(kLampY));
+  nHeld = r.copyClaimedMacs(held, wisp::WISP_ROSTER_MAX_LAMPS);
+  inv.prune(/*nowMs=*/1000 + 900000, /*maxAgeMs=*/240000, held, nHeld);
+  TEST_ASSERT_EQUAL_size_t(1, inv.size());
 }
 
 void test_snapshot_for_broadcast_packs_correctly(void) {
@@ -826,6 +882,8 @@ int main(int, char**) {
   RUN_TEST(test_rssi_jitter_inside_hysteresis_no_flap);
   RUN_TEST(test_never_measured_rssi_skips_claim);
   RUN_TEST(test_peer_not_pruned_when_lastseen_ahead_of_now);
+  RUN_TEST(test_copy_claimed_macs_lists_own_claims);
+  RUN_TEST(test_claimed_lamp_held_past_inventory_prune);
   RUN_TEST(test_snapshot_for_broadcast_packs_correctly);
   RUN_TEST(test_set_lamp_paint_stores_on_claimed_entry);
   RUN_TEST(test_set_lamp_paint_noop_for_unclaimed_mac);

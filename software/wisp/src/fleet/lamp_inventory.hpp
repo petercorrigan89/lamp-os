@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 #include <vector>
@@ -74,7 +75,12 @@ class LampInventory {
                    int8_t rssi = INT8_MIN);
 
   // Drop entries older than maxAgeMs. Call periodically from loop().
-  void prune(uint32_t nowMs, uint32_t maxAgeMs);
+  // Entries whose MAC is in `keepMacs` never age out: the wisp holds a lamp
+  // it has claimed for as long as it runs (WispRoster::copyClaimedMacs), so
+  // a lamp whose hellos go quiet keeps its measured RSSI and its claim. A
+  // lamp that is really gone reverts itself on the lamp's own paint watchdog.
+  void prune(uint32_t nowMs, uint32_t maxAgeMs,
+             const uint8_t (*keepMacs)[6] = nullptr, size_t keepCount = 0);
 
   // Copy of the current roster. Caller can do whatever they want with it
   // without holding the lock. Cost is O(N) memcpy; N <= MAX_LAMPS.

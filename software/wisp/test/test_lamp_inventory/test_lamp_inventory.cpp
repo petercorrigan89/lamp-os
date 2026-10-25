@@ -5,6 +5,8 @@
 //   - copyObservations caps at `max`; null/zero args return 0.
 //   - recordHello keeps the stored RSSI when the update carries INT8_MIN.
 //   - prune drops aged entries from the observation feed.
+//   - prune never drops an entry on the keep list (a claimed lamp), and the
+//     kept entry keeps its measured RSSI.
 //   - roster full → oldest entry evicted for the newcomer.
 
 #include <unity.h>
@@ -90,6 +92,24 @@ void test_prune_drops_aged_entries(void) {
   TEST_ASSERT_EQUAL_MEMORY(m2, obs[0].mac, 6);
 }
 
+void test_prune_keeps_listed_entries(void) {
+  wisp::LampInventory inv;
+  hear(inv, 1, -60, 1000);
+  hear(inv, 2, -70, 1000);
+  uint8_t keep[1][6];
+  mac(keep[0], 2);
+  inv.prune(/*nowMs=*/1000 + 300000, /*maxAgeMs=*/240000, keep, 1);
+
+  wisp::LampObservation obs[2];
+  TEST_ASSERT_EQUAL_size_t(1, inv.copyObservations(obs, 2));
+  TEST_ASSERT_EQUAL_MEMORY(keep[0], obs[0].mac, 6);
+  TEST_ASSERT_EQUAL_INT8(-70, obs[0].rssi);
+
+  // No keep list: the stock ageing applies again.
+  inv.prune(/*nowMs=*/1000 + 300000, /*maxAgeMs=*/240000);
+  TEST_ASSERT_EQUAL_size_t(0, inv.size());
+}
+
 void test_full_roster_evicts_oldest(void) {
   wisp::LampInventory inv;
   for (size_t i = 0; i < wisp::LampInventory::MAX_LAMPS; i++) {
@@ -121,6 +141,7 @@ int main(int, char**) {
   RUN_TEST(test_copy_observations_caps_at_max);
   RUN_TEST(test_record_hello_preserves_rssi_on_unmeasured_update);
   RUN_TEST(test_prune_drops_aged_entries);
+  RUN_TEST(test_prune_keeps_listed_entries);
   RUN_TEST(test_full_roster_evicts_oldest);
   return UNITY_END();
 }

@@ -78,12 +78,19 @@ void LampInventory::recordHello(const uint8_t mac[6], const char* name,
   xSemaphoreGive(asHandle(mutex_));
 }
 
-void LampInventory::prune(uint32_t nowMs, uint32_t maxAgeMs) {
+void LampInventory::prune(uint32_t nowMs, uint32_t maxAgeMs,
+                          const uint8_t (*keepMacs)[6], size_t keepCount) {
+  auto kept = [&](const uint8_t mac[6]) {
+    for (size_t k = 0; keepMacs && k < keepCount; k++) {
+      if (std::memcmp(keepMacs[k], mac, 6) == 0) return true;
+    }
+    return false;
+  };
   xSemaphoreTake(asHandle(mutex_), portMAX_DELAY);
   for (size_t i = 0; i < count_; ) {
     const uint32_t last = entries_[i].lastSeenMs;
     const uint32_t age  = (nowMs >= last) ? nowMs - last : 0;
-    if (last != 0 && age > maxAgeMs) {
+    if (last != 0 && age > maxAgeMs && !kept(entries_[i].mac)) {
       if (i != count_ - 1) entries_[i] = entries_[count_ - 1];
       count_--;
       continue;

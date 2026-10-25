@@ -114,6 +114,11 @@ class WispRoster {
   size_t snapshotStateForBroadcast(uint8_t* out, size_t cap, uint8_t* w,
                                    size_t wCap);
 
+  // Copy the MACs of every lamp this wisp claims into `out` (up to `max`).
+  // Feeds LampInventory::prune's keep list so a claimed lamp is held for as
+  // long as the wisp runs. Returns the count written.
+  size_t copyClaimedMacs(uint8_t (*out)[6], size_t max) const;
+
   // Diagnostics. Both take the mutex briefly.
   size_t claimedCount() const;
   size_t peerCount() const;

@@ -208,7 +208,11 @@ void loop() {
 
   if (now - lastPruneMs > 30000) {
     lastPruneMs = now;
-    inventory.prune(now, LAMP_PRUNE_TIME_MS);
+    // Claimed lamps are held: only lamps this wisp doesn't paint age out.
+    uint8_t claimed[wisp::WISP_ROSTER_MAX_LAMPS][6];
+    const size_t nClaimed =
+        wispRoster.copyClaimedMacs(claimed, wisp::WISP_ROSTER_MAX_LAMPS);
+    inventory.prune(now, LAMP_PRUNE_TIME_MS, claimed, nClaimed);
   }
 
 #ifdef LAMP_DEBUG
