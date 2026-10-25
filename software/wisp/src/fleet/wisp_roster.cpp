@@ -263,6 +263,15 @@ size_t WispRoster::snapshotStateForBroadcast(uint8_t* out, size_t cap) {
   return out_i;
 }
 
+size_t WispRoster::copyClaimedMacs(uint8_t (*out)[6], size_t max) const {
+  if (!out || max == 0) return 0;
+  if (xSemaphoreTake(asHandle(mutex_), portMAX_DELAY) != pdTRUE) return 0;
+  const size_t n = ownCount_ < max ? ownCount_ : max;
+  for (size_t i = 0; i < n; ++i) std::memcpy(out[i], ownClaims_[i].lampMac, 6);
+  xSemaphoreGive(asHandle(mutex_));
+  return n;
+}
+
 size_t WispRoster::claimedCount() const {
   if (xSemaphoreTake(asHandle(mutex_), portMAX_DELAY) != pdTRUE) return 0;
   const size_t n = ownCount_;
