@@ -68,9 +68,19 @@ bool MeshLink::begin() {
   // macro directly. ARDUINO_XIAO_ESP32C6 comes from the variant boards.txt.
   // Without this the wisp falls back to the internal antenna and signal
   // is too weak to reach lamps in another room.
+  // WISP_XIAO_ONBOARD_ANTENNA=1 keeps the board's ceramic antenna instead,
+  // for a XIAO with nothing on its U.FL socket: RF switch on (WIFI_ENABLE,
+  // GPIO 3, low) and antenna select low (onboard).
 #if defined(ARDUINO_XIAO_ESP32C6) || defined(WIFI_ANT_CONFIG)
+#if defined(WISP_XIAO_ONBOARD_ANTENNA) && WISP_XIAO_ONBOARD_ANTENNA
+  pinMode(WIFI_ENABLE, OUTPUT);
+  digitalWrite(WIFI_ENABLE, LOW);
+  pinMode(WIFI_ANT_CONFIG, OUTPUT);
+  digitalWrite(WIFI_ANT_CONFIG, LOW);
+#else
   pinMode(WIFI_ANT_CONFIG, OUTPUT);
   digitalWrite(WIFI_ANT_CONFIG, HIGH);
+#endif
 #endif
 
   esp_wifi_set_channel(LAMP_ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
